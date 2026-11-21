@@ -1,6 +1,7 @@
 import { useResource } from "./useResource";
 import { useEffect, useRef, useState } from "react";
-import goong from "@goongmaps/goong-js";
+// import goong from "@goongmaps/goong-js";
+import trackasia from "trackasia-gl";
 import { Link } from "react-router-dom";
 import {
   FiPlus,
@@ -9,9 +10,14 @@ import {
   FiSliders,
   FiChevronDown,
   FiSearch,
+  FiNavigation,
+  FiAlertTriangle,
+  FiCheckCircle,
+  FiX,
 } from "react-icons/fi";
 import { reports, dataApi, unpack } from "./api";
 import { Feedback, IncidentRow } from "./shared";
+import { findSafeRoutingPlan } from "./routing";
 
 export function MapCanvas({
   items = [],
@@ -19,10 +25,15 @@ export function MapCanvas({
   onPick,
   center,
   assetType = "",
+  route = null,
+  origin = null,
+  destination = null,
 }) {
   const container = useRef(null),
     map = useRef(null),
     markers = useRef([]),
+    markerARef = useRef(null),
+    markerBRef = useRef(null),
     [error, setError] = useState("");
   const selectRef = useRef(onSelect),
     pickRef = useRef(onPick);
@@ -37,16 +48,22 @@ export function MapCanvas({
       return;
     }
     setError("Đang tải bản đồ…");
-    goong.accessToken = key;
+    // goong.accessToken = key;
     try {
-      const instance = new goong.Map({
+      // const instance = new goong.Map({
+      //   container: container.current,
+      //   style: "https://tiles.goong.io/assets/goong_map_web.json",
+      //   center: [108.2022, 16.0544],
+      //   zoom: 11,
+      // });
+      const instance = new trackasia.Map({
         container: container.current,
-        style: "https://tiles.goong.io/assets/goong_map_web.json",
+        style: `https://maps.track-asia.com/styles/v2/streets.json?key=${key}`,
         center: [108.2022, 16.0544],
-        zoom: 11,
+        zoom: 12,
       });
       map.current = instance;
-      instance.addControl(new goong.NavigationControl(), "bottom-right");
+      instance.addControl(new trackasia.NavigationControl(), "bottom-right");
       instance.on("error", () =>
         setError(
           "Bản đồ chưa tải được. Hãy kiểm tra kết nối hoặc khóa bản đồ.",
@@ -106,7 +123,7 @@ export function MapCanvas({
         selectRef.current?.(item);
       });
       markers.current.push(
-        new goong.Marker(el).setLngLat([lon, lat]).addTo(map.current),
+        new trackasia.Marker({ element: el }).setLngLat([lon, lat]).addTo(map.current),
       );
     }
   }, [items]);
@@ -117,6 +134,119 @@ export function MapCanvas({
         zoom: 14,
       });
   }, [center]);
+
+  // Hiển thị ghim A ngay lập tức khi chọn điểm xuất phát
+  useEffect(() => {
+    if (!map.current) return;
+    if (origin) {
+      if (!markerARef.current) {
+        const elA = document.createElement("div");
+        elA.className = "ec-route-pin is-start";
+        elA.textContent = "A";
+        markerARef.current = new trackasia.Marker({ element: elA })
+          .setLngLat(origin)
+          .addTo(map.current);
+      } else {
+        markerARef.current.setLngLat(origin);
+      }
+    } else if (markerARef.current) {
+      markerARef.current.remove();
+      markerARef.current = null;
+    }
+  }, [origin]);
+
+  // Hiển thị ghim B ngay lập tức khi chọn điểm đến
+  useEffect(() => {
+    if (!map.current) return;
+    if (destination) {
+      if (!markerBRef.current) {
+        const elB = document.createElement("div");
+        elB.className = "ec-route-pin is-end";
+        elB.textContent = "B";
+        markerBRef.current = new trackasia.Marker({ element: elB })
+          .setLngLat(destination)
+          .addTo(map.current);
+      } else {
+        markerBRef.current.setLngLat(destination);
+      }
+    } else if (markerBRef.current) {
+      markerBRef.current.remove();
+      markerBRef.current = null;
+    }
+  }, [destination]);
+
+  // Hiển thị tuyến đường và các ghim A/B
+  useEffect(() => {
+    if (!map.current) return;
+    const m = map.current;
+
+    // Nếu không có route (hoặc bấm Hủy), xóa lớp vẽ đường
+    if (!route || !route.coordinates || route.coordinates.length === 0) {
+      if (m.getSource("safe-route-source")) {
+        m.getSource("safe-route-source").setData({
+          type: "FeatureCollection",
+          features: [],
+        });
+      }
+      return;
+    }
+
+    const { coordinates, isSafe } = route;
+    const color = isSafe ? "#059669" : "#dc2626";
+
+    const geojsonData = {
+      type: "Feature",
+      properties: { color },
+      geometry: {
+        type: "LineString",
+        coordinates,
+      },
+    };
+
+    // Kiểm tra và cập nhật hoặc tạo mới Source/Layer trên TrackAsia
+    if (m.getSource("safe-route-source")) {
+      m.getSource("safe-route-source").setData(geojsonData);
+      m.setPaintProperty("safe-route-line", "line-color", color);
+    } else {
+      m.addSource("safe-route-source", {
+        type: "geojson",
+        data: geojsonData,
+      });
+
+      // Viền trắng ngoài giúp đường nổi bật trên nền bản đồ
+      m.addLayer({
+        id: "safe-route-casing",
+        type: "line",
+        source: "safe-route-source",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": "#ffffff",
+          "line-width": 8,
+          "line-opacity": 0.9,
+        },
+      });
+
+      // Lớp màu chính của lộ trình
+      m.addLayer({
+        id: "safe-route-line",
+        type: "line",
+        source: "safe-route-source",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": color,
+          "line-width": 5,
+        },
+      });
+    }
+
+    // Tự động zoom và căn chỉnh bản đồ vừa khít toàn bộ tuyến đường
+    const bounds = coordinates.reduce(
+      (b, coord) => b.extend(coord),
+      new trackasia.LngLatBounds(coordinates[0], coordinates[0])
+    );
+    m.fitBounds(bounds, { padding: { top: 70, bottom: 70, left: 70, right: 70 } });
+  }, [route]);
+
   useEffect(() => {
     if (!assetType || !map.current) return;
     let active = true;
@@ -135,11 +265,11 @@ export function MapCanvas({
           const el = document.createElement("span");
           el.className = "ec-reference-pin";
           el.title = `${item.name} · Dữ liệu tham khảo`;
-          const popup = new goong.Popup().setText(
+          const popup = new trackasia.Popup().setText(
             `${item.name} · ${item.assetType} · Dữ liệu tham khảo, không phản ánh sự cố hiện tại`,
           );
           assetMarkers.push(
-            new goong.Marker(el)
+            new trackasia.Marker({ element: el })
               .setLngLat([Number(item.longitude), Number(item.latitude)])
               .setPopup(popup)
               .addTo(map.current),
@@ -174,6 +304,19 @@ export default function IncidentMap() {
     [selected, setSelected] = useState(null),
     [layer, setLayer] = useState(""),
     [mobileView, setMobileView] = useState("map");
+
+  // --- Quản lý trạng thái chỉ đường né ngập ---
+  const [routePanelOpen, setRoutePanelOpen] = useState(false);
+  const [origin, setOrigin] = useState(null); // [lon, lat]
+  const [destination, setDestination] = useState(null); // [lon, lat]
+  const [originText, setOriginText] = useState("");
+  const [destinationText, setDestinationText] = useState("");
+  const [pickingTarget, setPickingTarget] = useState(null); // 'origin' | 'destination' | null
+  const [routeResult, setRouteResult] = useState(null);
+  const [routingLoading, setRoutingLoading] = useState(false);
+  const [routingError, setRoutingError] = useState("");
+  const mapApiKey = import.meta.env.VITE_GOONG_MAP_TILES_KEY;
+
   const resource = useResource(
     () =>
       reports
@@ -186,10 +329,10 @@ export default function IncidentMap() {
             page,
             ...(hours
               ? {
-                  since: new Date(
-                    Date.now() - Number(hours) * 3600000,
-                  ).toISOString(),
-                }
+                since: new Date(
+                  Date.now() - Number(hours) * 3600000,
+                ).toISOString(),
+              }
               : {}),
             ...(depth ? { minDepth: depth } : {}),
           },
@@ -197,7 +340,9 @@ export default function IncidentMap() {
         .then(unpack),
     [state, status, q, hours, depth, page],
   );
+
   const rows = resource.value?.items || [];
+
   function resetFilters() {
     setState("");
     setStatus("");
@@ -207,6 +352,66 @@ export default function IncidentMap() {
     setPage(0);
     setSelected(null);
   }
+
+  // Lấy vị trí GPS hiện tại của người dùng
+  function useCurrentLocation() {
+    if (!navigator.geolocation) {
+      setRoutingError("Trình duyệt không hỗ trợ định vị GPS.");
+      return;
+    }
+    setRoutingError("");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = [pos.coords.longitude, pos.coords.latitude];
+        setOrigin(coords);
+        setOriginText("Vị trí của tôi");
+        setPickingTarget(null);
+      },
+      () => setRoutingError("Chưa lấy được vị trí GPS. Hãy kiểm tra quyền truy cập vị trí.")
+    );
+  }
+  // Khi click trên bản đồ
+  function handleMapClick(coords) {
+    if (pickingTarget === "origin") {
+      setOrigin([coords.longitude, coords.latitude]);
+      setOriginText(`${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`);
+      setPickingTarget(null);
+    } else if (pickingTarget === "destination") {
+      setDestination([coords.longitude, coords.latitude]);
+      setDestinationText(`${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`);
+      setPickingTarget(null);
+    }
+  }
+  // Gọi thuật toán tìm tuyến an toàn
+  async function handleFindSafeRoute() {
+    if (!origin || !destination) {
+      setRoutingError("Vui lòng chọn cả điểm xuất phát (A) và điểm đến (B).");
+      return;
+    }
+    setRoutingLoading(true);
+    setRoutingError("");
+    try {
+      const plan = await findSafeRoutingPlan(origin, destination, rows, mapApiKey);
+      setRouteResult(plan);
+    } catch (err) {
+      setRoutingError(err.message || "Không thể tìm tuyến đường.");
+      setRouteResult(null);
+    } finally {
+      setRoutingLoading(false);
+    }
+  }
+  // Xóa / Đóng chỉ đường
+  function handleCloseRouting() {
+    setRoutePanelOpen(false);
+    setRouteResult(null);
+    setOrigin(null);
+    setDestination(null);
+    setOriginText("");
+    setDestinationText("");
+    setPickingTarget(null);
+    setRoutingError("");
+  }
+
   return (
     <>
       <div className="ec-map-heading">
@@ -384,9 +589,147 @@ export default function IncidentMap() {
           <MapCanvas
             items={rows}
             onSelect={setSelected}
+            onPick={handleMapClick}
             center={selected}
             assetType={layer}
+            origin={origin}
+            destination={destination}
+            route={
+              routeResult?.safestRoute
+                ? {
+                  coordinates: routeResult.safestRoute.coordinates,
+                  isSafe: routeResult.safestRoute.isSafe,
+                  // origin,
+                  // destination,
+                }
+                : null
+            }
           />
+
+          {/* Nút bấm mở panel Chỉ đường */}
+          {!routePanelOpen && (
+            <button
+              className="ec-route-open-button"
+              onClick={() => setRoutePanelOpen(true)}
+              type="button"
+            >
+              <FiNavigation aria-hidden="true" />
+              Chỉ đường né ngập
+            </button>
+          )}
+
+          {/* Panel điều khiển chỉ đường né sự cố */}
+          {routePanelOpen && (
+            <div className="ec-route-panel" role="region" aria-label="Chỉ đường">
+              <div className="ec-route-header">
+                <h3>
+                  <FiNavigation aria-hidden="true" /> Chỉ đường né sự cố
+                </h3>
+                <button
+                  className="ec-close"
+                  onClick={handleCloseRouting}
+                  aria-label="Đóng chỉ đường"
+                  type="button"
+                >
+                  <FiX />
+                </button>
+              </div>
+
+              <div className="ec-route-inputs">
+                {/* Điểm xuất phát A */}
+                <div className="ec-route-input-group">
+                  <span className="ec-route-badge is-start">A</span>
+                  <input
+                    type="text"
+                    readOnly
+                    placeholder="Điểm xuất phát…"
+                    value={originText}
+                  />
+                  <button
+                    type="button"
+                    className={`ec-route-action-btn ${pickingTarget === "origin" ? "is-picking" : ""}`}
+                    onClick={() => setPickingTarget(pickingTarget === "origin" ? null : "origin")}
+                    title="Bấm để chọn vị trí trên bản đồ"
+                  >
+                    {pickingTarget === "origin" ? "Chạm bản đồ" : "Chọn trên bản đồ"}
+                  </button>
+                </div>
+
+                <div className="ec-route-subaction">
+                  <button type="button" onClick={useCurrentLocation}>
+                    📍 Dùng vị trí hiện tại của tôi
+                  </button>
+                </div>
+
+                {/* Điểm đến B */}
+                <div className="ec-route-input-group">
+                  <span className="ec-route-badge is-end">B</span>
+                  <input
+                    type="text"
+                    readOnly
+                    placeholder="Điểm đến…"
+                    value={destinationText}
+                  />
+                  <button
+                    type="button"
+                    className={`ec-route-action-btn ${pickingTarget === "destination" ? "is-picking" : ""}`}
+                    onClick={() => setPickingTarget(pickingTarget === "destination" ? null : "destination")}
+                    title="Bấm để chọn vị trí trên bản đồ"
+                  >
+                    {pickingTarget === "destination" ? "Chạm bản đồ" : "Chọn trên bản đồ"}
+                  </button>
+                </div>
+              </div>
+
+              {routingError && <p className="ec-route-error">{routingError}</p>}
+
+              <button
+                type="button"
+                className="ec-button ec-route-submit"
+                disabled={routingLoading || !origin || !destination}
+                onClick={handleFindSafeRoute}
+              >
+                {routingLoading ? "Đang quét tuyến an toàn…" : "Tìm tuyến đường an toàn"}
+              </button>
+
+              {/* Kết quả tuyến đường */}
+              {routeResult && (
+                <div className="ec-route-result">
+                  <div className="ec-route-result-meta">
+                    <strong>{routeResult.safestRoute.distanceKm} km</strong>
+                    <span>Khoảng {routeResult.safestRoute.durationMin} phút</span>
+                  </div>
+
+                  {routeResult.safestRoute.isSafe ? (
+                    <div className="ec-route-alert is-safe">
+                      <FiCheckCircle aria-hidden="true" />
+                      <div>
+                        <strong>Tuyến đường an toàn</strong>
+                        {/* <p>Đã né hoàn toàn các điểm sự cố/ngập úng đang diễn ra.</p> */}
+                        <p>
+                          {routeResult.safestRoute.isDetour
+                            ? `Đã tự động chuyển hướng tại: ${routeResult.safestRoute.detourAround}.`
+                            : "Đã né hoàn toàn các điểm sự cố đang diễn ra."}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="ec-route-alert is-warning">
+                      <FiAlertTriangle aria-hidden="true" />
+                      <div>
+                        <strong>Lưu ý: Có điểm ngập trên đường</strong>
+                        <p>
+                          Đi qua {routeResult.safestRoute.conflicts.length} điểm sự cố tại:{" "}
+                          {routeResult.safestRoute.conflicts.map((c) => c.address).join(", ")}.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <label className="ec-map-layer">
             Lớp dữ liệu tham khảo
             <select value={layer} onChange={(e) => setLayer(e.target.value)}>
@@ -448,6 +791,7 @@ export default function IncidentMap() {
     </>
   );
 }
+
 function ReferenceLayer({ type }) {
   const resource = useResource(
     () =>
