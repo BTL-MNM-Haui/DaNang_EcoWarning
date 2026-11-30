@@ -65,7 +65,7 @@ services:
     build:
       context: ../frontend/Danang_EcoWarning_FE
       args:
-        VITE_GOONG_MAP_TILES_KEY: ${VITE_GOONG_MAP_TILES_KEY:-}
+        VITE_TRACKASIA_API_KEY: ${VITE_TRACKASIA_API_KEY:-}
         VITE_OPENWEATHER_API_KEY: ${VITE_OPENWEATHER_API_KEY:-}
     ports:
       - "127.0.0.1:4173:80"

@@ -1,6 +1,5 @@
 import { useResource } from "./useResource";
 import { useEffect, useRef, useState } from "react";
-// import goong from "@goongmaps/goong-js";
 import trackasia from "trackasia-gl";
 import { Link } from "react-router-dom";
 import {
@@ -39,7 +38,7 @@ export function MapCanvas({
     pickRef = useRef(onPick);
   selectRef.current = onSelect;
   pickRef.current = onPick;
-  const key = import.meta.env.VITE_GOONG_MAP_TILES_KEY;
+  const key = import.meta.env.VITE_TRACKASIA_API_KEY;
   useEffect(() => {
     if (!key) {
       setError(
@@ -48,14 +47,7 @@ export function MapCanvas({
       return;
     }
     setError("Đang tải bản đồ…");
-    // goong.accessToken = key;
     try {
-      // const instance = new goong.Map({
-      //   container: container.current,
-      //   style: "https://tiles.goong.io/assets/goong_map_web.json",
-      //   center: [108.2022, 16.0544],
-      //   zoom: 11,
-      // });
       const instance = new trackasia.Map({
         container: container.current,
         style: `https://maps.track-asia.com/styles/v2/streets.json?key=${key}`,
@@ -315,7 +307,7 @@ export default function IncidentMap() {
   const [routeResult, setRouteResult] = useState(null);
   const [routingLoading, setRoutingLoading] = useState(false);
   const [routingError, setRoutingError] = useState("");
-  const mapApiKey = import.meta.env.VITE_GOONG_MAP_TILES_KEY;
+  const mapApiKey = import.meta.env.VITE_TRACKASIA_API_KEY;
 
   const resource = useResource(
     () =>

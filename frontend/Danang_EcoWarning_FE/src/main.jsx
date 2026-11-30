@@ -1,7 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.jsx";
-// import "@goongmaps/goong-js/dist/goong-js.css";
 import "trackasia-gl/dist/trackasia-gl.css";
 import "./workspace/workspace.css";
 

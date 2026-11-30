@@ -2,7 +2,6 @@ import React, { useRef, useEffect } from "react";
 
 import { createRoot } from "react-dom/client";
 
-// import goongSdk from "@goongmaps/goong-js";
 import trackasia from "trackasia-gl";
 
 import { getAssetMap } from "../../services/api";
@@ -31,26 +30,22 @@ const ICON_SIZE = "24px";
 const DEFAULT_CENTER = [108.2208, 16.0471];
 const DEFAULT_ZOOM = 9;
 
-const GoongMap = ({ apiKey, assetType, onMarkerClick, selectedAssetId }) => {
+const TrackAsiaMap = ({ apiKey, assetType, onMarkerClick, selectedAssetId }) => {
   const mapContainer = useRef(null);
 
   const map = useRef(null);
 
   const markersRef = useRef([]);
 
-  if (apiKey) {
-    goongSdk.accessToken = apiKey;
-  }
-
   useEffect(() => {
     if (map.current || !mapContainer.current) return;
-    map.current = new goongSdk.Map({
+    map.current = new trackasia.Map({
       container: mapContainer.current,
       style: `https://maps.track-asia.com/styles/v2/streets.json?key=${apiKey}`,
       center: DEFAULT_CENTER,
       zoom: DEFAULT_ZOOM,
     });
-    map.current.addControl(new goongSdk.NavigationControl());
+    map.current.addControl(new trackasia.NavigationControl());
   }, []);
 
   useEffect(() => {
@@ -85,14 +80,6 @@ const GoongMap = ({ apiKey, assetType, onMarkerClick, selectedAssetId }) => {
           const latStr = asset.latitude;
 
           const lngStr = asset.longitude;
-
-          // const newLatStr = `${latStr.substring(0, 2)}.${latStr.substring(2)}`;
-
-          // const newLngStr = `${lngStr.substring(0, 3)}.${lngStr.substring(3)}`;
-
-          // const lat = parseFloat(newLatStr);
-
-          // const lng = parseFloat(newLngStr);
 
           if (
             isNaN(latStr) ||
@@ -136,13 +123,13 @@ const GoongMap = ({ apiKey, assetType, onMarkerClick, selectedAssetId }) => {
             />
           );
 
-          const marker = new goongSdk.Marker(el)
+          const marker = new trackasia.Marker(el)
 
             .setLngLat([lngStr, latStr])
 
             .addTo(map.current);
 
-          const popup = new goongSdk.Popup({ offset: 25 }).setHTML(
+          const popup = new trackasia.Popup({ offset: 25 }).setHTML(
             `<h3>${asset.name}</h3><p>${asset.assetType}</p>`
           );
 
@@ -187,4 +174,4 @@ const GoongMap = ({ apiKey, assetType, onMarkerClick, selectedAssetId }) => {
   return <div ref={mapContainer} className="map-view" />;
 };
 
-export default GoongMap;
+export default TrackAsiaMap;
