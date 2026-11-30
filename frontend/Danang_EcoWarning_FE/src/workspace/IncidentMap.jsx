@@ -18,6 +18,13 @@ import { reports, dataApi, unpack } from "./api";
 import { Feedback, IncidentRow } from "./shared";
 import { findSafeRoutingPlan, searchTrackAsiaPlaces } from "./routing";
 
+const TRAVEL_MODES = [
+  { id: "moto", label: "Xe máy" },
+  { id: "car", label: "Ô tô" },
+  { id: "walk", label: "Đi bộ" },
+  { id: "truck", label: "Xe tải" },
+];
+
 export function MapCanvas({
   items = [],
   onSelect,
@@ -306,6 +313,7 @@ export default function IncidentMap() {
   const [pickingTarget, setPickingTarget] = useState(null); // 'origin' | 'destination' | null
   const [searchField, setSearchField] = useState(null); // 'origin' | 'destination' | null
   const [suggestions, setSuggestions] = useState([]);
+  const [travelMode, setTravelMode] = useState("moto");
   const [routeResult, setRouteResult] = useState(null);
   const [routingLoading, setRoutingLoading] = useState(false);
   const [routingError, setRoutingError] = useState("");
@@ -362,8 +370,18 @@ export default function IncidentMap() {
         setPickingTarget(null);
         setSearchField(null);
         setSuggestions([]);
+        setRoutingError("");
       },
-      () => setRoutingError("Chưa lấy được vị trí GPS. Hãy kiểm tra quyền truy cập vị trí.")
+      (err) => {
+        if (err?.code === 1) {
+          setRoutingError("Trình duyệt đang chặn quyền truy cập vị trí.");
+        } else if (err?.code === 3) {
+          setRoutingError("Hết thời gian chờ lấy vị trí GPS. Hãy thử lại.");
+        } else {
+          setRoutingError("Chưa lấy được vị trí GPS. Hãy kiểm tra quyền truy cập vị trí.");
+        }
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
     );
   }
   // Khi click trên bản đồ
@@ -451,7 +469,7 @@ export default function IncidentMap() {
     );
   }
   // Gọi thuật toán tìm tuyến an toàn
-  async function handleFindSafeRoute() {
+  async function handleFindSafeRoute(mode = travelMode) {
     if (!origin || !destination) {
       setRoutingError("Vui lòng chọn cả điểm xuất phát (A) và điểm đến (B).");
       return;
@@ -459,13 +477,21 @@ export default function IncidentMap() {
     setRoutingLoading(true);
     setRoutingError("");
     try {
-      const plan = await findSafeRoutingPlan(origin, destination, rows, mapApiKey);
+      const plan = await findSafeRoutingPlan(origin, destination, rows, mapApiKey, undefined, mode);
       setRouteResult(plan);
     } catch (err) {
       setRoutingError(err.message || "Không thể tìm tuyến đường.");
       setRouteResult(null);
     } finally {
       setRoutingLoading(false);
+    }
+  }
+  function handleTravelModeChange(nextMode) {
+    setTravelMode(nextMode);
+    setRouteResult(null);
+    setRoutingError("");
+    if (origin && destination) {
+      handleFindSafeRoute(nextMode);
     }
   }
   // Xóa / Đóng chỉ đường
@@ -479,6 +505,7 @@ export default function IncidentMap() {
     setPickingTarget(null);
     setSearchField(null);
     setSuggestions([]);
+    setTravelMode("moto");
     setRoutingError("");
   }
 
@@ -703,6 +730,20 @@ export default function IncidentMap() {
                 >
                   <FiX />
                 </button>
+              </div>
+
+              <div className="ec-route-modes" role="group" aria-label="Chọn phương tiện di chuyển">
+                {TRAVEL_MODES.map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    className={`ec-route-mode-btn ${travelMode === mode.id ? "is-active" : ""}`}
+                    aria-pressed={travelMode === mode.id}
+                    onClick={() => handleTravelModeChange(mode.id)}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
               </div>
 
               <div className="ec-route-inputs">

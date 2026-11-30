@@ -3097,6 +3097,34 @@ button,
   gap: 8px;
 }
 
+.ec-route-modes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ec-route-mode-btn {
+  padding: 6px 8px;
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 6px;
+  background: #f8fafc;
+  color: var(--text, #172329);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ec-route-mode-btn:hover {
+  background: #f1f5f9;
+}
+
+.ec-route-mode-btn.is-active {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
 .ec-route-input-group {
   display: flex;
   align-items: center;
