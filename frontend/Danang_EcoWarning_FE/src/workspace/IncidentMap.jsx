@@ -16,7 +16,7 @@ import {
 } from "react-icons/fi";
 import { reports, dataApi, unpack } from "./api";
 import { Feedback, IncidentRow } from "./shared";
-import { findSafeRoutingPlan } from "./routing";
+import { findSafeRoutingPlan, searchTrackAsiaPlaces } from "./routing";
 
 export function MapCanvas({
   items = [],
@@ -304,6 +304,8 @@ export default function IncidentMap() {
   const [originText, setOriginText] = useState("");
   const [destinationText, setDestinationText] = useState("");
   const [pickingTarget, setPickingTarget] = useState(null); // 'origin' | 'destination' | null
+  const [searchField, setSearchField] = useState(null); // 'origin' | 'destination' | null
+  const [suggestions, setSuggestions] = useState([]);
   const [routeResult, setRouteResult] = useState(null);
   const [routingLoading, setRoutingLoading] = useState(false);
   const [routingError, setRoutingError] = useState("");
@@ -358,6 +360,8 @@ export default function IncidentMap() {
         setOrigin(coords);
         setOriginText("Vị trí của tôi");
         setPickingTarget(null);
+        setSearchField(null);
+        setSuggestions([]);
       },
       () => setRoutingError("Chưa lấy được vị trí GPS. Hãy kiểm tra quyền truy cập vị trí.")
     );
@@ -368,11 +372,83 @@ export default function IncidentMap() {
       setOrigin([coords.longitude, coords.latitude]);
       setOriginText(`${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`);
       setPickingTarget(null);
+      setSearchField(null);
+      setSuggestions([]);
     } else if (pickingTarget === "destination") {
       setDestination([coords.longitude, coords.latitude]);
       setDestinationText(`${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`);
       setPickingTarget(null);
+      setSearchField(null);
+      setSuggestions([]);
     }
+  }
+
+  useEffect(() => {
+    if (!searchField) return;
+    const query = searchField === "origin" ? originText : destinationText;
+    if (query.trim().length < 3) {
+      setSuggestions([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const items = await searchTrackAsiaPlaces(query, mapApiKey, controller.signal);
+        setSuggestions(items);
+      } catch {
+        // Bỏ qua lỗi hủy request khi người dùng tiếp tục gõ
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchField, originText, destinationText, mapApiKey]);
+
+  function handleRouteTextChange(field, value) {
+    if (field === "origin") {
+      setOriginText(value);
+      setOrigin(null);
+    } else {
+      setDestinationText(value);
+      setDestination(null);
+    }
+    setRouteResult(null);
+    setRoutingError("");
+    setSearchField(field);
+  }
+
+  function handleSelectSuggestion(field, item) {
+    if (field === "origin") {
+      setOriginText(item.label);
+      setOrigin(item.coords);
+    } else {
+      setDestinationText(item.label);
+      setDestination(item.coords);
+    }
+    setRouteResult(null);
+    setRoutingError("");
+    setSearchField(null);
+    setSuggestions([]);
+  }
+
+  function renderSuggestions(field) {
+    if (searchField !== field || suggestions.length === 0) return null;
+    return (
+      <ul className="ec-route-suggestions" role="listbox">
+        {suggestions.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              className="ec-route-suggestion-item"
+              onClick={() => handleSelectSuggestion(field, item)}
+            >
+              {item.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    );
   }
   // Gọi thuật toán tìm tuyến an toàn
   async function handleFindSafeRoute() {
@@ -401,6 +477,8 @@ export default function IncidentMap() {
     setOriginText("");
     setDestinationText("");
     setPickingTarget(null);
+    setSearchField(null);
+    setSuggestions([]);
     setRoutingError("");
   }
 
@@ -629,22 +707,32 @@ export default function IncidentMap() {
 
               <div className="ec-route-inputs">
                 {/* Điểm xuất phát A */}
-                <div className="ec-route-input-group">
-                  <span className="ec-route-badge is-start">A</span>
-                  <input
-                    type="text"
-                    readOnly
-                    placeholder="Điểm xuất phát…"
-                    value={originText}
-                  />
-                  <button
-                    type="button"
-                    className={`ec-route-action-btn ${pickingTarget === "origin" ? "is-picking" : ""}`}
-                    onClick={() => setPickingTarget(pickingTarget === "origin" ? null : "origin")}
-                    title="Bấm để chọn vị trí trên bản đồ"
-                  >
-                    {pickingTarget === "origin" ? "Chạm bản đồ" : "Chọn trên bản đồ"}
-                  </button>
+                <div className="ec-route-field">
+                  <div className="ec-route-input-group">
+                    <span className="ec-route-badge is-start">A</span>
+                    <input
+                      type="text"
+                      placeholder="Nhập hoặc chọn điểm xuất phát…"
+                      value={originText}
+                      onChange={(e) => handleRouteTextChange("origin", e.target.value)}
+                      onFocus={() => setSearchField("origin")}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setSearchField(null);
+                          setSuggestions([]);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={`ec-route-action-btn ${pickingTarget === "origin" ? "is-picking" : ""}`}
+                      onClick={() => setPickingTarget(pickingTarget === "origin" ? null : "origin")}
+                      title="Bấm để chọn vị trí trên bản đồ"
+                    >
+                      {pickingTarget === "origin" ? "Chạm bản đồ" : "Chọn trên bản đồ"}
+                    </button>
+                  </div>
+                  {renderSuggestions("origin")}
                 </div>
 
                 <div className="ec-route-subaction">
@@ -654,22 +742,32 @@ export default function IncidentMap() {
                 </div>
 
                 {/* Điểm đến B */}
-                <div className="ec-route-input-group">
-                  <span className="ec-route-badge is-end">B</span>
-                  <input
-                    type="text"
-                    readOnly
-                    placeholder="Điểm đến…"
-                    value={destinationText}
-                  />
-                  <button
-                    type="button"
-                    className={`ec-route-action-btn ${pickingTarget === "destination" ? "is-picking" : ""}`}
-                    onClick={() => setPickingTarget(pickingTarget === "destination" ? null : "destination")}
-                    title="Bấm để chọn vị trí trên bản đồ"
-                  >
-                    {pickingTarget === "destination" ? "Chạm bản đồ" : "Chọn trên bản đồ"}
-                  </button>
+                <div className="ec-route-field">
+                  <div className="ec-route-input-group">
+                    <span className="ec-route-badge is-end">B</span>
+                    <input
+                      type="text"
+                      placeholder="Nhập hoặc chọn điểm đến…"
+                      value={destinationText}
+                      onChange={(e) => handleRouteTextChange("destination", e.target.value)}
+                      onFocus={() => setSearchField("destination")}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setSearchField(null);
+                          setSuggestions([]);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={`ec-route-action-btn ${pickingTarget === "destination" ? "is-picking" : ""}`}
+                      onClick={() => setPickingTarget(pickingTarget === "destination" ? null : "destination")}
+                      title="Bấm để chọn vị trí trên bản đồ"
+                    >
+                      {pickingTarget === "destination" ? "Chạm bản đồ" : "Chọn trên bản đồ"}
+                    </button>
+                  </div>
+                  {renderSuggestions("destination")}
                 </div>
               </div>
 

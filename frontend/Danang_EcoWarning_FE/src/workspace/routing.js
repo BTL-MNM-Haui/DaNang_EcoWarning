@@ -2,7 +2,7 @@
  * Module hỗ trợ định tuyến và thuật toán phát hiện, né điểm sự cố
  */
 
-// Bán kính vùng cảnh báo an toàn quanh điểm ngập/sự cố (mặc định 70 mét)
+// Bán kính vùng cảnh báo an toàn quanh điểm ngập/sự cố (mặc định 200 mét)
 export const DEFAULT_AVOID_RADIUS_METERS = 200;
 
 /* Tính khoảng cách xấp xỉ (mét) từ điểm P đến đoạn thẳng nối 2 điểm A và B */
@@ -189,4 +189,28 @@ export async function findSafeRoutingPlan(origin, destination, incidents, apiKey
         safestRoute: evaluated[0],
         activeIncidentCount: activeVerified.length,
     };
+}
+
+/**
+ * Tìm địa điểm theo từ khóa bằng TrackAsia Place Text Search.
+ * Trả về danh sách gợi ý kèm tọa độ [lon, lat] quanh khu vực Đà Nẵng.
+ */
+export async function searchTrackAsiaPlaces(query, apiKey, signal) {
+    const q = query.trim();
+    if (!q || !apiKey) return [];
+    const url = `https://maps.track-asia.com/api/v2/place/textsearch/json?query=${encodeURIComponent(q)}&key=${apiKey}`;
+    const response = await fetch(url, { signal });
+    if (!response.ok) return [];
+    const data = await response.json();
+    return (data.results || [])
+        .filter((item) => item?.geometry?.location)
+        .slice(0, 5)
+        .map((item) => ({
+            id: item.place_id || item.formatted_address,
+            label:
+                item.name && item.formatted_address
+                    ? `${item.name} — ${item.formatted_address}`
+                    : item.formatted_address || item.name,
+            coords: [item.geometry.location.lng, item.geometry.location.lat],
+        }));
 }
