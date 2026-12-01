@@ -30,7 +30,7 @@ const initialDetails = {
 };
 
 const ReportPage = () => {
-  const GOONG_MAP_TILES_KEY = import.meta.env.VITE_GOONG_MAP_TILES_KEY;
+  const VITE_TRACKASIA_API_KEY = import.meta.env.VITE_TRACKASIA_API_KEY;
 
   const [reportType, setReportType] = useState(reportTypes[3].code);
   const [formData, setFormData] = useState({
@@ -287,7 +287,7 @@ const ReportPage = () => {
             Chọn vị trí trên bản đồ (Click hoặc kéo thả ghim)
           </label>
           <LocationPickerMap
-            apiKey={GOONG_MAP_TILES_KEY}
+            apiKey={VITE_TRACKASIA_API_KEY}
             initialLat={formData.latitude}
             initialLng={formData.longitude}
             onLocationChange={handleLocationChange}
