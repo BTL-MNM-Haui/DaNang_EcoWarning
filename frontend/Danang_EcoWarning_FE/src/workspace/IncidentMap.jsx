@@ -19,6 +19,10 @@ import { reports, dataApi, unpack } from "./api";
 import { Feedback, IncidentRow } from "./shared";
 import { findSafeRoutingPlan } from "./routing";
 
+import { useRealTimeReports } from "../hooks/useRealTimeReports";
+import { useTimeline } from "../hooks/useTimeLine";
+import TimelineControl from "../components/map/TimelineControl"; 
+
 export function MapCanvas({
   items = [],
   onSelect,
@@ -295,7 +299,7 @@ export function MapCanvas({
 }
 
 export default function IncidentMap() {
-  const [state, setState] = useState("ACTIVE"),
+  const [state, setState] = useState(""),
     [status, setStatus] = useState(""),
     [q, setQ] = useState(""),
     [hours, setHours] = useState(""),
@@ -342,6 +346,13 @@ export default function IncidentMap() {
   );
 
   const rows = resource.value?.items || [];
+
+  const realTimeReports = useRealTimeReports(rows);
+  
+  const { 
+    currentTime, setCurrentTime, isPlaying, setIsPlaying, 
+    visibleReports, timeBounds, formatTime, formatDate 
+  } = useTimeline(realTimeReports);
 
   function resetFilters() {
     setState("");
@@ -526,7 +537,7 @@ export default function IncidentMap() {
               </div>
             </details>
             <div className="ec-list-caption">
-              <span>{resource.value?.total ?? "—"} sự cố phù hợp</span>
+              <span>{visibleReports.length} sự cố phù hợp</span>
               <button
                 className="ec-icon-button"
                 aria-label="Tải lại sự cố"
@@ -561,7 +572,7 @@ export default function IncidentMap() {
               </div>
             }
           >
-            {rows.map((row) => (
+            {visibleReports.map((row) => (
               <IncidentRow
                 key={row.id}
                 report={row}
@@ -587,7 +598,8 @@ export default function IncidentMap() {
         </section>
         <section className="ec-map-stage" aria-label="Bản đồ Đà Nẵng">
           <MapCanvas
-            items={rows}
+            // items={rows}
+            items={visibleReports}
             onSelect={setSelected}
             onPick={handleMapClick}
             center={selected}
@@ -605,6 +617,18 @@ export default function IncidentMap() {
                 : null
             }
           />
+
+          {timeBounds && timeBounds.length === 2 && (
+            <TimelineControl 
+              timeBounds={timeBounds}
+              currentTime={currentTime}
+              setCurrentTime={setCurrentTime}
+              isPlaying={isPlaying}
+              setIsPlaying={setIsPlaying}
+              formatTime={formatTime}
+              formatDate={formatDate}
+            />
+          )}
 
           {/* Nút bấm mở panel Chỉ đường */}
           {!routePanelOpen && (
