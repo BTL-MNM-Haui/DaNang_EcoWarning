@@ -17,7 +17,7 @@ const results = {
   base,
   checks: [],
   motion: [],
-  note: "Goong style requests are paused for the loading-state screenshot, then resumed. No API data is fabricated.",
+  note: "TrackAsia style requests are paused for the loading-state screenshot, then resumed. No API data is fabricated.",
 };
 function check(v, label) {
   assert.ok(v, label);
@@ -52,8 +52,8 @@ try {
             a = [];
           function frame(t) {
             const sidebar = document
-                .querySelector("aside")
-                .getBoundingClientRect(),
+              .querySelector("aside")
+              .getBoundingClientRect(),
               main = document.querySelector("main").getBoundingClientRect();
             a.push({
               ms: Math.round(t - start),
@@ -176,7 +176,7 @@ try {
   for (const w of [1440, 390]) {
     const p = await b.newPage({ width: w, height: 900, mobile: w === 390 });
     await p.send("Fetch.enable", {
-      patterns: [{ urlPattern: "*tiles.goong.io*", requestStage: "Request" }],
+      patterns: [{ urlPattern: "*maps.track-asia.com*", requestStage: "Request" }],
     });
     await p.goto(base + "/", { settleMs: 1000 });
     await ready(p);

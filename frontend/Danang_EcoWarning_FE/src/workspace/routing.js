@@ -2,7 +2,7 @@
  * Module hỗ trợ định tuyến và thuật toán phát hiện, né điểm sự cố
  */
 
-// Bán kính vùng cảnh báo an toàn quanh điểm ngập/sự cố (mặc định 70 mét)
+// Bán kính vùng cảnh báo an toàn quanh điểm ngập/sự cố (mặc định 200 mét)
 export const DEFAULT_AVOID_RADIUS_METERS = 200;
 
 /* Tính khoảng cách xấp xỉ (mét) từ điểm P đến đoạn thẳng nối 2 điểm A và B */
@@ -64,11 +64,18 @@ export function checkRouteConflicts(coordinates, activeIncidents, bufferMeters =
     return conflicts;
 }
 
+const VALID_ROUTING_PROFILES = new Set(["moto", "car", "walk", "truck"]);
+
+function resolveRoutingProfile(profile) {
+    return VALID_ROUTING_PROFILES.has(profile) ? profile : "moto";
+}
+
 /* Gọi API TrackAsia để lấy các phương án lộ trình từ A->B */
-export async function fetchTrackAsiaRoutes(origin, destination, apiKey) {
+export async function fetchTrackAsiaRoutes(origin, destination, apiKey, profile = "moto") {
     const [oLon, oLat] = origin;
     const [dLon, dLat] = destination;
-    const url = `https://maps.track-asia.com/route/v1/car/${oLon},${oLat};${dLon},${dLat}.json?alternatives=true&geometries=geojson&overview=full&key=${apiKey}`;
+    const safeProfile = resolveRoutingProfile(profile);
+    const url = `https://maps.track-asia.com/route/v1/${safeProfile}/${oLon},${oLat};${dLon},${dLat}.json?alternatives=true&geometries=geojson&overview=full&key=${apiKey}`;
 
     const response = await fetch(url);
     if (!response.ok) {
@@ -84,11 +91,12 @@ export async function fetchTrackAsiaRoutes(origin, destination, apiKey) {
 }
 
 /* Gọi TrackAsia đi qua 1 điểm trung gian (Waypoint) để bẻ hướng né ngập */
-export async function fetchTrackAsiaRouteViaWaypoint(origin, waypoint, destination, apiKey) {
+export async function fetchTrackAsiaRouteViaWaypoint(origin, waypoint, destination, apiKey, profile = "moto") {
     const [oLon, oLat] = origin;
     const [wLon, wLat] = waypoint;
     const [dLon, dLat] = destination;
-    const url = `https://maps.track-asia.com/route/v1/car/${oLon},${oLat};${wLon},${wLat};${dLon},${dLat}.json?geometries=geojson&overview=full&key=${apiKey}`;
+    const safeProfile = resolveRoutingProfile(profile);
+    const url = `https://maps.track-asia.com/route/v1/${safeProfile}/${oLon},${oLat};${wLon},${wLat};${dLon},${dLat}.json?geometries=geojson&overview=full&key=${apiKey}`;
     const response = await fetch(url);
     if (!response.ok) return null;
     const data = await response.json();
@@ -97,7 +105,7 @@ export async function fetchTrackAsiaRouteViaWaypoint(origin, waypoint, destinati
 }
 
 /* Thuật toán bẻ hướng né ngập: Thử tạo các waypoint dịch chuyển sang hai bên điểm ngập*/
-export async function findDetourSafeRoute(origin, destination, primaryConflict, activeIncidents, apiKey, bufferMeters = DEFAULT_AVOID_RADIUS_METERS) {
+export async function findDetourSafeRoute(origin, destination, primaryConflict, activeIncidents, apiKey, bufferMeters = DEFAULT_AVOID_RADIUS_METERS, profile = "moto") {
     const [oLon, oLat] = origin;
     const [dLon, dLat] = destination;
     const iLon = primaryConflict.lon;
@@ -117,7 +125,7 @@ export async function findDetourSafeRoute(origin, destination, primaryConflict, 
         const wLon = iLon + (nx * dist) / (111000 * cosLat);
         const wLat = iLat + (ny * dist) / 111000;
         try {
-            const route = await fetchTrackAsiaRouteViaWaypoint(origin, [wLon, wLat], destination, apiKey);
+            const route = await fetchTrackAsiaRouteViaWaypoint(origin, [wLon, wLat], destination, apiKey, profile);
             if (!route) continue;
             const coords = route.geometry.coordinates;
             const conflicts = checkRouteConflicts(coords, activeIncidents, bufferMeters);
@@ -144,13 +152,13 @@ export async function findDetourSafeRoute(origin, destination, primaryConflict, 
 }
 
 /* Hàm điều phối chính: Tìm đường trực tiếp, nếu dính ngập thì tự động bẻ hướng né */
-export async function findSafeRoutingPlan(origin, destination, incidents, apiKey, bufferMeters = DEFAULT_AVOID_RADIUS_METERS) {
+export async function findSafeRoutingPlan(origin, destination, incidents, apiKey, bufferMeters = DEFAULT_AVOID_RADIUS_METERS, profile = "moto") {
     // Chỉ lấy sự cố ĐÃ XÁC MINH và ĐANG DIỄN RA (chưa RESOLVED)
     const activeVerified = incidents.filter(
         (item) => item.status === "VERIFIED" && item.incident_state !== "RESOLVED"
     );
     // 1. Lấy các tuyến trực tiếp từ TrackAsia
-    const directRoutes = await fetchTrackAsiaRoutes(origin, destination, apiKey);
+    const directRoutes = await fetchTrackAsiaRoutes(origin, destination, apiKey, profile);
     const evaluated = directRoutes.map((route, index) => {
         const coords = route.geometry.coordinates;
         const conflicts = checkRouteConflicts(coords, activeVerified, bufferMeters);
@@ -175,7 +183,7 @@ export async function findSafeRoutingPlan(origin, destination, incidents, apiKey
     // 2. Nếu TẤT CẢ các đường trực tiếp đều dính ngập -> Kích hoạt thuật toán bẻ hướng né
     const primaryConflict = evaluated[0].conflicts[0];
     if (primaryConflict) {
-        const detourRoute = await findDetourSafeRoute(origin, destination, primaryConflict, activeVerified, apiKey, bufferMeters);
+        const detourRoute = await findDetourSafeRoute(origin, destination, primaryConflict, activeVerified, apiKey, bufferMeters, profile);
         if (detourRoute) {
             return {
                 safestRoute: detourRoute,
@@ -189,4 +197,25 @@ export async function findSafeRoutingPlan(origin, destination, incidents, apiKey
         safestRoute: evaluated[0],
         activeIncidentCount: activeVerified.length,
     };
+}
+
+/* Tìm địa điểm theo từ khóa bằng TrackAsia Place Text Search. */
+export async function searchTrackAsiaPlaces(query, apiKey, signal) {
+    const q = query.trim();
+    if (!q || !apiKey) return [];
+    const url = `https://maps.track-asia.com/api/v2/place/textsearch/json?query=${encodeURIComponent(q)}&key=${apiKey}`;
+    const response = await fetch(url, { signal });
+    if (!response.ok) return [];
+    const data = await response.json();
+    return (data.results || [])
+        .filter((item) => item?.geometry?.location)
+        .slice(0, 5)
+        .map((item) => ({
+            id: item.place_id || item.formatted_address,
+            label:
+                item.name && item.formatted_address
+                    ? `${item.name} — ${item.formatted_address}`
+                    : item.formatted_address || item.name,
+            coords: [item.geometry.location.lng, item.geometry.location.lat],
+        }));
 }

@@ -1,5 +1,5 @@
 import React, { useRef, useEffect } from "react";
-import goongSdk from "@goongmaps/goong-js";
+import trackasia from "trackasia-gl";
 import "../../styles/components/_location-picker-map.scss";
 
 const LocationPickerMap = ({
@@ -19,23 +19,22 @@ const LocationPickerMap = ({
 
   useEffect(() => {
     if (!apiKey) {
-      console.error("Goong Maps API Key bị thiếu!");
+      console.error("TrackAsia API Key bị thiếu!");
       return;
     }
-    goongSdk.accessToken = apiKey;
 
     if (map.current || !mapContainer.current) return;
 
-    map.current = new goongSdk.Map({
+    map.current = new trackasia.Map({
       container: mapContainer.current,
-      style: "https://tiles.goong.io/assets/goong_map_web.json",
+      style: `https://maps.track-asia.com/styles/v2/streets.json?key=${apiKey}`,
       center: [initialLng, initialLat],
       zoom: 13,
     });
 
-    map.current.addControl(new goongSdk.NavigationControl());
+    map.current.addControl(new trackasia.NavigationControl());
 
-    marker.current = new goongSdk.Marker({
+    marker.current = new trackasia.Marker({
       draggable: true,
       color: "#E74C3C",
     })
