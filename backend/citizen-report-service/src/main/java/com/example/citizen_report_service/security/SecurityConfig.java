@@ -36,6 +36,7 @@ public class SecurityConfig{
                 .authorizeHttpRequests(configure ->
                         configure
                                 .requestMatchers(publicEndpoints).permitAll()
+                                .requestMatchers("/ws-reports/**").permitAll() // Open websocket 
                                 .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "MODERATOR")
                                 .requestMatchers("/api/v1/reports/mine").authenticated()
                                 .requestMatchers(HttpMethod.GET, "/api/v1/reports", "/api/v1/reports/**").permitAll()
@@ -54,8 +55,13 @@ public class SecurityConfig{
     CorsFilter corsFilter(){
         CorsConfiguration corsConfiguration = new CorsConfiguration();
         corsConfiguration.addAllowedMethod("*");
-        corsConfiguration.addAllowedOrigin("*");
+
+        // corsConfiguration.addAllowedOrigin("*");
+        corsConfiguration.addAllowedOriginPattern("*"); 
+
         corsConfiguration.addAllowedHeader("*");
+        corsConfiguration.setAllowCredentials(true);
+        
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", corsConfiguration);
         return new CorsFilter(source);

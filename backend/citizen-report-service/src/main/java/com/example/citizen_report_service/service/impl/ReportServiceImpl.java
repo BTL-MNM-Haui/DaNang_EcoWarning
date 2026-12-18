@@ -17,6 +17,7 @@ import com.example.citizen_report_service.service.CloudinaryService;
 import com.example.citizen_report_service.service.ReportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -37,6 +38,8 @@ public class ReportServiceImpl implements ReportService {
     private final CloudinaryService cloudinaryService;
 
     private final ReportValidator reportValidator;
+
+    private final SimpMessagingTemplate messagingTemplate; 
 
     @Transactional
     public ReportResponseDto createReport(ReportRequestDto dto, MultipartFile imageFile) {
@@ -80,6 +83,10 @@ public class ReportServiceImpl implements ReportService {
 
         Report savedReport = reportRepository.save(report);
 
-        return reportMapper.entityToResponse(savedReport);
+        ReportResponseDto responseDto = reportMapper.entityToResponse(savedReport);
+
+        messagingTemplate.convertAndSend("/topic/reports", responseDto);
+
+        return responseDto;
     }
 }
